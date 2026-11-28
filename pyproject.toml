@@ -6,7 +6,26 @@ readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
     "streamlit>=1.61.1",
+    "numpy>=2.0",
+    "opencv-python-headless>=4.10",
+    "pillow>=11.0",
 ]
+
+[project.optional-dependencies]
+render-ai = [
+    "onnxruntime-gpu>=1.20",
+    "torch>=2.6",
+    "torchvision>=0.21",
+    "transformers>=4.48",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
 
 [tool.uv]
 package = false
