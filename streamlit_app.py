@@ -134,6 +134,11 @@ has_depth_runtime = (
     importlib.util.find_spec("torch") is not None
     and importlib.util.find_spec("transformers") is not None
 )
+has_upscale_runtime = (
+    importlib.util.find_spec("torch") is not None
+    and importlib.util.find_spec("basicsr") is not None
+    and importlib.util.find_spec("realesrgan") is not None
+)
 denoise_ready = (
     has_onnxruntime
     and (
@@ -183,9 +188,14 @@ with st.sidebar:
     if not has_depth_runtime:
         st.caption("Depth requires the optional AI runtime.")
     lighting = st.checkbox("Lighting")
-    segmentation = st.checkbox("SAM 2.1 Segmentation", disabled=True)
-    upscale = st.checkbox("Real-ESRGAN Upscale", disabled=True)
-    st.caption("SAM 2.1 and Real-ESRGAN are not implemented yet.")
+    segmentation = st.checkbox("SAM 2.1 Segmentation", disabled=not has_depth_runtime)
+    if not has_depth_runtime:
+        st.caption("SAM 2.1 requires the AI runtime.")
+    upscale = st.checkbox("Real-ESRGAN x2plus", disabled=not has_upscale_runtime)
+    if not has_upscale_runtime:
+        st.caption("Real-ESRGAN requires the AI runtime.")
+    elif upscale:
+        st.caption("On first use, the x2plus model is downloaded after you start processing.")
 
     if depth_edit:
         st.subheader("Camera / Depth")
@@ -258,7 +268,7 @@ with after:
             st.image(before_rgb, use_container_width=True)
 
 if process_button:
-    pipeline = RenderPipeline()
+    pipeline = RenderPipeline(profile=str(device["vram_tier"]))
     try:
         with st.spinner("Processing with sequential GPU/CPU engines..."):
             result, steps = pipeline.process(

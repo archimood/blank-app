@@ -1,8 +1,13 @@
+from io import BytesIO
+
 import cv2
 import numpy as np
 
+from engines import upscale_engine
 from engines.camera_engine import CameraEngine
 from engines.lighting_engine import LightingEngine
+from engines.mask_engine import MaskEngine
+from engines.upscale_engine import UpscaleEngine
 from render_core import RenderPipeline
 
 
@@ -40,6 +45,21 @@ def test_render_pipeline_rejects_missing_step():
         raise AssertionError("Expected ValueError")
 
 
+def test_pipeline_selects_engine_settings_for_vram_tier():
+    light = RenderPipeline(profile="light")
+    standard = RenderPipeline(profile="standard")
+    high = RenderPipeline(profile="high")
+
+    assert light.mask.model_name.endswith("hiera-tiny")
+    assert standard.mask.model_name.endswith("hiera-small")
+    assert high.mask.model_name.endswith("hiera-small")
+    assert (
+        light.upscale.tile_size
+        < standard.upscale.tile_size
+        < high.upscale.tile_size
+    )
+
+
 def test_decode_rejects_invalid_image():
     try:
         RenderPipeline.decode(b"not an image")
@@ -47,3 +67,58 @@ def test_decode_rejects_invalid_image():
         assert "Could not decode" in str(exc)
     else:
         raise AssertionError("Expected ValueError")
+
+
+def test_sam_overlay_uses_returned_masks():
+    image = np.zeros((8, 8, 3), dtype=np.uint8)
+    mask = np.zeros((8, 8), dtype=np.uint8)
+    mask[:4, :4] = 1
+    engine = MaskEngine("test-model")
+
+    class FakeGenerator:
+        def __call__(self, source, points_per_batch):
+            assert source.size == (8, 8)
+            assert points_per_batch == 16
+            return {"masks": [mask]}
+
+    engine.generator = FakeGenerator()
+
+    result = engine.process(image)
+
+    assert result.shape == image.shape
+    assert np.any(result[:4, :4] != image[:4, :4])
+    assert np.array_equal(result[4:, 4:], image[4:, 4:])
+
+
+def test_realesrgan_returns_upscaled_image():
+    image = np.zeros((8, 8, 3), dtype=np.uint8)
+    engine = UpscaleEngine("unused.pth")
+
+    class FakeUpsampler:
+        def enhance(self, value, outscale):
+            assert outscale == 2
+            return cv2.resize(value, None, fx=2, fy=2), None
+
+    engine.upsampler = FakeUpsampler()
+
+    result = engine.process(image)
+
+    assert result.shape == (16, 16, 3)
+
+
+def test_realesrgan_download_writes_model_atomically(tmp_path, monkeypatch):
+    requested_urls = []
+
+    def fake_urlopen(url, timeout):
+        requested_urls.append((url, timeout))
+        return BytesIO(b"model weights")
+
+    monkeypatch.setattr(upscale_engine, "urlopen", fake_urlopen)
+    model_path = tmp_path / "weights" / "realesrgan.pth"
+    engine = UpscaleEngine(model_path)
+
+    engine._download_model()
+
+    assert model_path.read_bytes() == b"model weights"
+    assert not model_path.with_suffix(".pth.part").exists()
+    assert requested_urls == [(engine.MODEL_URL, 30)]

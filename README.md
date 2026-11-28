@@ -10,17 +10,18 @@ download the `RenderStudioSetup-Windows-x64` artifact.
 
 The installer checks Windows version/architecture, CPU threads, system RAM,
 NVIDIA GPU/VRAM, and internet access. It asks for confirmation before installing
-packages. With less than 8 GB VRAM (or no detected NVIDIA GPU), it installs the
-base CPU app. At 8 GB VRAM and above, it also installs the optional AI runtime.
-The 8–12 GB and above-12 GB profiles share runtime libraries; model selection
-differs, but profile-specific weights are not available in this release.
+packages. All profiles install the AI engine libraries. Below 8 GB VRAM (or
+without an NVIDIA GPU), PyTorch and ONNX Runtime use CPU builds and the app
+selects lightweight settings. At 8–12 GB, CUDA builds and standard settings
+are selected. Above 12 GB, CUDA builds and larger Real-ESRGAN tiles are used.
 
-The installer requires internet access and does not download model weights.
-NAFNet weights must be supplied separately; Depth Anything V2 downloads its
-configured Hugging Face model when first used. SAM 2.1 and Real-ESRGAN are not
-implemented yet.
+The installer requires internet access. SAM 2.1 downloads its selected Tiny or
+Small model from Hugging Face on first use, and Real-ESRGAN downloads the
+x2plus weights on first use. NAFNet weights must be supplied separately.
+Depth Anything V2 currently uses its configured Small Hugging Face model;
+Metric Hypersim ViT-B/ViT-L and Restormer are not wired into the runtime yet.
 
-To build locally on Windows with Python 3.14 x64:
+To build locally on Windows with Python 3.12 x64:
 
 ```powershell
 ./installer/build_windows.ps1

@@ -24,19 +24,32 @@ MODEL_DIR = APP_DIR / "models"
 class RenderPipeline:
     """Runs selected engines sequentially and unloads each model afterward."""
 
-    def __init__(self, max_pixels: int = 60_000_000) -> None:
+    def __init__(
+        self,
+        max_pixels: int = 60_000_000,
+        profile: str | None = None,
+    ) -> None:
         self.max_pixels = max_pixels
+        self.profile = profile or "standard"
         self.denoise = DenoiseEngine(
             MODEL_DIR / "denoise" / "nafnet" / "nafnet_sidd_width32_fp16.onnx"
         )
         self.depth = DepthEngine(
             "depth-anything/Depth-Anything-V2-Small-hf"
         )
-        self.mask = MaskEngine(
-            MODEL_DIR / "segmentation" / "sam2.1_hiera_small.pt"
+        sam_model = (
+            "facebook/sam2.1-hiera-tiny"
+            if self.profile == "light"
+            else "facebook/sam2.1-hiera-small"
         )
+        self.mask = MaskEngine(sam_model)
         self.upscale = UpscaleEngine(
-            MODEL_DIR / "upscale" / "realesrgan_x2plus.pth"
+            MODEL_DIR / "upscale" / "RealESRGAN_x2plus.pth",
+            tile_size={
+                "light": 128,
+                "standard": 256,
+                "high": 512,
+            }.get(self.profile, 256),
         )
         self.camera = CameraEngine()
         self.lighting = LightingEngine()

@@ -13,8 +13,12 @@ from system_probe import detect_hardware, is_supported_windows_x64
 
 
 APP_NAME = "Render Studio"
-PYTHON_VERSION = "3.14"
-AI_EXTRA = "render-ai"
+PYTHON_VERSION = "3.12"
+PYTORCH_VERSION = "2.7.1"
+TORCHVISION_VERSION = "0.22.1"
+PYTORCH_CPU_INDEX = "https://download.pytorch.org/whl/cpu"
+PYTORCH_CUDA_INDEX = "https://download.pytorch.org/whl/cu126"
+PYPI_INDEX = "https://pypi.org/simple"
 
 
 def _bundle_dir() -> Path:
@@ -44,6 +48,57 @@ def _run(command: list[str], cwd: Path | None = None) -> None:
         raise RuntimeError(
             f"Command failed ({result.returncode}): {command[0]}\n{details}"
         )
+
+
+def _install_ai_runtime(
+    uv_exe: Path,
+    app_dir: Path,
+    profile: str,
+) -> None:
+    python = app_dir / ".venv" / "Scripts" / "python.exe"
+    torch_index = (
+        PYTORCH_CPU_INDEX
+        if profile == "light"
+        else PYTORCH_CUDA_INDEX
+    )
+    _run(
+        [
+            str(uv_exe),
+            "pip",
+            "install",
+            "--python",
+            str(python),
+            "--index-url",
+            torch_index,
+            "--extra-index-url",
+            PYPI_INDEX,
+            f"torch=={PYTORCH_VERSION}",
+            f"torchvision=={TORCHVISION_VERSION}",
+        ],
+        cwd=app_dir,
+    )
+
+    runtime_packages = [
+        "onnxruntime>=1.20,<1.23"
+        if profile == "light"
+        else "onnxruntime-gpu>=1.20,<1.23",
+        "transformers>=4.57,<5",
+        "realesrgan==0.3.0",
+        "basicsr==1.4.2",
+    ]
+    _run(
+        [
+            str(uv_exe),
+            "pip",
+            "install",
+            "--python",
+            str(python),
+            "--index-url",
+            PYPI_INDEX,
+            *runtime_packages,
+        ],
+        cwd=app_dir,
+    )
 
 
 def _launch_installed_app() -> None:
@@ -178,23 +233,28 @@ class SetupWindow:
             f"Dedicated VRAM: {vram}\n"
             f"Selected profile: {tier}\n"
             f"Internet: {internet}\n\n"
-            "Below 8 GB or no NVIDIA GPU: install the base CPU application.\n"
-            "8–12 GB: install the base application and AI runtime libraries.\n"
-            "Above 12 GB: install the same AI runtime; higher-memory model "
-            "choices will be offered when their weights are configured."
+            "Below 8 GB or no NVIDIA GPU: install all AI engine libraries "
+            "with CPU runtimes and lightweight settings.\n"
+            "8–12 GB: install all AI engine libraries with CUDA runtimes "
+            "and standard settings.\n"
+            "Above 12 GB: install all AI engine libraries with CUDA runtimes "
+            "and high-memory settings."
         )
 
     def _confirm_install(self) -> None:
         profile = self.report.vram_tier
         extra = (
-            "\nThe AI runtime may require several gigabytes of downloads."
+            "\nAI libraries and selected model files may require several "
+            "gigabytes of downloads."
             if self.report.ai_runtime_recommended
-            else "\nOnly the base CPU application will be installed."
+            else "\nAll AI engine libraries will be installed with CPU "
+            "runtimes; processing may be slower."
         )
         if not messagebox.askyesno(
             APP_NAME,
             "Install Render Studio for the detected hardware?"
-            f"{extra}\n\nModel weights will not be downloaded by this installer.",
+            f"{extra}\n\nModel weights download only when you select a "
+            "model and start processing.",
         ):
             return
         self.install_button.configure(state="disabled")
@@ -231,9 +291,8 @@ class SetupWindow:
                 "--python",
                 PYTHON_VERSION,
             ]
-            if profile != "light":
-                command.extend(["--extra", AI_EXTRA])
             _run(command, cwd=app_dir)
+            _install_ai_runtime(uv_exe, app_dir, profile)
 
             if getattr(sys, "frozen", False):
                 shutil.copy2(sys.executable, install_dir / "RenderStudio.exe")
@@ -244,8 +303,8 @@ class SetupWindow:
 
     def _install_succeeded(self) -> None:
         self.progress.configure(
-            text="Installation complete. Model weights are still required "
-            "for AI engines."
+            text="Installation complete. SAM, Depth, and Real-ESRGAN weights "
+            "download on first use; NAFNet weights must be supplied separately."
         )
         if messagebox.askyesno(
             APP_NAME,

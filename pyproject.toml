@@ -3,20 +3,22 @@ name = "blank-app-template"
 version = "0.1.0"
 description = "A simple Streamlit app template."
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.12"
 dependencies = [
     "streamlit>=1.61.1",
     "numpy>=2.0",
-    "opencv-python-headless>=4.10",
+    "opencv-python>=4.10",
     "pillow>=11.0",
 ]
 
 [project.optional-dependencies]
 render-ai = [
     "onnxruntime-gpu>=1.20",
-    "torch>=2.6",
-    "torchvision>=0.21",
-    "transformers>=4.48",
+    "torch>=2.7",
+    "torchvision>=0.22",
+    "transformers>=4.57,<5",
+    "realesrgan==0.3.0",
+    "basicsr==1.4.2",
 ]
 
 [dependency-groups]
